@@ -1,0 +1,189 @@
+
+<style>
+  :root { --step: 0; }
+  .card { background: var(--color-background-primary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-lg); padding: 1.25rem 1.5rem; margin-bottom: 1rem; }
+  .section-title { font-size: 11px; font-weight: 500; color: var(--color-text-tertiary); letter-spacing: .06em; text-transform: uppercase; margin-bottom: 12px; }
+  .token { display: inline-flex; align-items: center; justify-content: center; padding: 4px 12px; border-radius: 6px; font-size: 14px; font-weight: 500; margin: 3px; transition: all .35s; border: 0.5px solid transparent; }
+  .token.neutral { background: var(--color-background-secondary); color: var(--color-text-secondary); border-color: var(--color-border-tertiary); }
+  .token.query { background: #EEEDFE; color: #3C3489; border-color: #AFA9EC; }
+  .token.highlight { background: #E1F5EE; color: #085041; border-color: #5DCAA5; }
+  .token.output { background: #FAEEDA; color: #633806; border-color: #EF9F27; font-size: 16px; padding: 6px 16px; }
+  .bar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 13px; }
+  .bar-label { width: 52px; text-align: right; color: var(--color-text-secondary); flex-shrink: 0; }
+  .bar-bg { flex: 1; background: var(--color-background-secondary); border-radius: 4px; height: 22px; overflow: hidden; position: relative; }
+  .bar-fill { height: 100%; border-radius: 4px; transition: width .6s cubic-bezier(.4,0,.2,1); display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; font-size: 12px; font-weight: 500; white-space: nowrap; }
+  .bar-fill.win { background: #5DCAA5; color: #04342C; }
+  .bar-fill.mid { background: #AFA9EC; color: #26215C; }
+  .bar-fill.low { background: #D3D1C7; color: #444441; }
+  .scenario-btn { padding: 6px 14px; border-radius: 6px; font-size: 13px; border: 0.5px solid var(--color-border-secondary); background: var(--color-background-primary); color: var(--color-text-primary); cursor: pointer; transition: all .2s; }
+  .scenario-btn.active { background: #EEEDFE; color: #3C3489; border-color: #AFA9EC; }
+  .scenario-btn:hover:not(.active) { background: var(--color-background-secondary); }
+  .param-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .param-cell { background: var(--color-background-secondary); border-radius: 6px; padding: 8px 10px; text-align: center; }
+  .param-val { font-size: 18px; font-weight: 500; color: var(--color-text-primary); }
+  .param-lbl { font-size: 11px; color: var(--color-text-tertiary); margin-top: 2px; }
+  .step-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-border-secondary); transition: background .3s; display: inline-block; margin: 0 3px; }
+  .step-dot.active { background: #7F77DD; }
+  .loop-arrow { font-size: 22px; color: var(--color-text-tertiary); text-align: center; margin: 4px 0; }
+</style>
+
+<div style="padding: 0.5rem 0 1rem;">
+
+  <!-- Section 1: 场景选择 -->
+  <div class="card">
+    <div class="section-title">上下文影响预测——选择场景</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;">
+      <button class="scenario-btn active" id="btn-school" onclick="setScenario('school')">🏫 上学场景</button>
+      <button class="scenario-btn" id="btn-hospital" onclick="setScenario('hospital')">🏥 生病场景</button>
+    </div>
+
+    <div style="background: var(--color-background-secondary); border-radius: 8px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; line-height: 1.8; color: var(--color-text-secondary);">
+      <span id="ctx-text">
+        <span class="token neutral" style="margin:0 2px">小明</span>
+        <span class="token neutral" style="margin:0 2px">是</span>
+        <span class="token neutral" style="margin:0 2px">小学生</span>，
+        <span class="token highlight" style="margin:0 2px">早上8点</span>，
+        <span class="token neutral" style="margin:0 2px">他要去</span>
+        <span class="token query" style="margin:0 2px">___?</span>
+      </span>
+    </div>
+
+    <div class="section-title">各候选词的预测概率</div>
+    <div id="bars">
+      <div class="bar-row"><span class="bar-label">学校</span><div class="bar-bg"><div class="bar-fill win" id="b1" style="width:85%">85%</div></div></div>
+      <div class="bar-row"><span class="bar-label">医院</span><div class="bar-bg"><div class="bar-fill mid" id="b2" style="width:5%">5%</div></div></div>
+      <div class="bar-row"><span class="bar-label">公园</span><div class="bar-bg"><div class="bar-fill low" id="b3" style="width:6%">6%</div></div></div>
+      <div class="bar-row"><span class="bar-label">其他</span><div class="bar-bg"><div class="bar-fill low" id="b4" style="width:4%">4%</div></div></div>
+    </div>
+
+    <div style="display:flex; align-items:center; gap:12px; margin-top:14px;">
+      <span style="font-size:13px; color:var(--color-text-secondary);">模型输出：</span>
+      <span class="token output" id="output-word">学校</span>
+    </div>
+  </div>
+
+  <!-- Section 2: 逐词生成循环 -->
+  <div class="card">
+    <div class="section-title">逐词生成过程——Token 循环</div>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+      <button class="scenario-btn active" id="step-btn" onclick="nextStep()">▶ 下一步</button>
+      <button class="scenario-btn" onclick="resetSteps()">↺ 重置</button>
+    </div>
+
+    <div style="background: var(--color-background-secondary); border-radius: 8px; padding: 12px 16px; min-height: 56px; font-size: 14px; line-height: 1.9;" id="gen-area">
+      <span class="token highlight">今天</span>
+      <span class="token highlight">天气</span>
+      <span class="token highlight">真</span>
+      <span class="token query" id="gen-cursor" style="opacity:0.3">___</span>
+    </div>
+
+    <div style="text-align:center; margin: 8px 0 4px;">
+      <span class="step-dot active" id="dot0"></span>
+      <span class="step-dot" id="dot1"></span>
+      <span class="step-dot" id="dot2"></span>
+      <span class="step-dot" id="dot3"></span>
+      <span class="step-dot" id="dot4"></span>
+    </div>
+    <div style="text-align:center; font-size:12px; color:var(--color-text-tertiary); margin-bottom:8px;" id="step-desc">已有上下文，预测第 4 个词</div>
+
+    <div class="loop-arrow">↓ 预测 → 加入上下文 → 再预测 ↓</div>
+  </div>
+
+  <!-- Section 3: 参数的本质 -->
+  <div class="card">
+    <div class="section-title">参数的本质——知识被编码进数字</div>
+    <div style="font-size:13px; color:var(--color-text-secondary); margin-bottom:14px; line-height:1.7;">
+      每个参数就像方程 <code style="background:var(--color-background-secondary);padding:1px 6px;border-radius:4px;font-size:12px;">y = f(x, a, b, c...)</code> 中的系数，模型通过数十亿个参数共同编码"知识点之间的联系"。
+    </div>
+    <div class="param-grid">
+      <div class="param-cell"><div class="param-val" style="color:#7F77DD">1750亿</div><div class="param-lbl">GPT-3.5</div></div>
+      <div class="param-cell"><div class="param-val" style="color:#1D9E75">6710亿</div><div class="param-lbl">DeepSeek V3</div></div>
+      <div class="param-cell"><div class="param-val" style="color:#EF9F27">52万亿</div><div class="param-lbl">GPT-5</div></div>
+      <div class="param-cell"><div class="param-val" style="color:#D85A30">1.8万亿</div><div class="param-lbl">Gemini 3</div></div>
+    </div>
+    <div style="margin-top:14px; font-size:12px; color:var(--color-text-tertiary);">参数越多 → 可编码的知识关联越丰富 → 预测越准确</div>
+  </div>
+
+  <!-- Section 4: 四个关键特性 -->
+  <div class="card">
+    <div class="section-title">大语言模型的四个核心特性</div>
+    <div style="display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap:10px;">
+      <div style="background:var(--color-background-secondary);border-radius:8px;padding:12px;border-left:3px solid #7F77DD;">
+        <div style="font-size:13px;font-weight:500;color:var(--color-text-primary);margin-bottom:4px;">① 词语接龙</div>
+        <div style="font-size:12px;color:var(--color-text-secondary);line-height:1.6;">本质是自动化的概率预测程序，不是知识数据库</div>
+      </div>
+      <div style="background:var(--color-background-secondary);border-radius:8px;padding:12px;border-left:3px solid #1D9E75;">
+        <div style="font-size:13px;font-weight:500;color:var(--color-text-primary);margin-bottom:4px;">② 超高维函数</div>
+        <div style="font-size:12px;color:var(--color-text-secondary);line-height:1.6;">非线性变换，上百层深度网络，不是简单线性计算</div>
+      </div>
+      <div style="background:var(--color-background-secondary);border-radius:8px;padding:12px;border-left:3px solid #EF9F27;">
+        <div style="font-size:13px;font-weight:500;color:var(--color-text-primary);margin-bottom:4px;">③ 概率性输出</div>
+        <div style="font-size:12px;color:var(--color-text-secondary);line-height:1.6;">同样输入每次结果略不同，有随机采样过程</div>
+      </div>
+      <div style="background:var(--color-background-secondary);border-radius:8px;padding:12px;border-left:3px solid #D85A30;">
+        <div style="font-size:13px;font-weight:500;color:var(--color-text-primary);margin-bottom:4px;">④ 逐词生成</div>
+        <div style="font-size:12px;color:var(--color-text-secondary);line-height:1.6;">一次生成一个 Token，循环叠加直到结束</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const scenarios = {
+  school: {
+    ctx: '<span class="token neutral" style="margin:0 2px">小明</span><span class="token neutral" style="margin:0 2px">是</span><span class="token neutral" style="margin:0 2px">小学生</span>，<span class="token highlight" style="margin:0 2px">早上8点</span>，<span class="token neutral" style="margin:0 2px">他要去</span><span class="token query" style="margin:0 2px">___?</span>',
+    bars: [{label:'学校',w:'85%',cls:'win'},{label:'医院',w:'5%',cls:'mid'},{label:'公园',w:'6%',cls:'low'},{label:'其他',w:'4%',cls:'low'}],
+    out: '学校'
+  },
+  hospital: {
+    ctx: '<span class="token neutral" style="margin:0 2px">小明</span><span class="token neutral" style="margin:0 2px">是</span><span class="token neutral" style="margin:0 2px">小学生</span>，<span class="token highlight" style="margin:0 2px">早上8点</span>，<span class="token highlight" style="margin:0 2px">他生病了</span>，<span class="token neutral" style="margin:0 2px">他要去</span><span class="token query" style="margin:0 2px">___?</span>',
+    bars: [{label:'医院',w:'82%',cls:'win'},{label:'学校',w:'10%',cls:'mid'},{label:'药店',w:'5%',cls:'low'},{label:'其他',w:'3%',cls:'low'}],
+    out: '医院'
+  }
+};
+
+function setScenario(id) {
+  const s = scenarios[id];
+  document.getElementById('ctx-text').innerHTML = s.ctx;
+  const barContainer = document.getElementById('bars');
+  barContainer.innerHTML = s.bars.map(b =>
+    `<div class="bar-row"><span class="bar-label">${b.label}</span><div class="bar-bg"><div class="bar-fill ${b.cls}" style="width:${b.w}">${b.w}</div></div></div>`
+  ).join('');
+  document.getElementById('output-word').textContent = s.out;
+  document.querySelectorAll('.scenario-btn').forEach(btn => btn.classList.remove('active'));
+  document.getElementById('btn-' + id).classList.add('active');
+}
+
+const steps = [
+  { tokens: ['今天','天气','真'], next: '好', desc: '已有3词，预测第 4 个 Token' },
+  { tokens: ['今天','天气','真','好'], next: '啊', desc: '加入"好"，预测第 5 个 Token' },
+  { tokens: ['今天','天气','真','好','啊'], next: '！', desc: '加入"啊"，预测第 6 个 Token' },
+  { tokens: ['今天','天气','真','好','啊','！'], next: null, desc: '遇到结束符，生成完成 ✓' },
+];
+let currentStep = 0;
+
+function renderSteps() {
+  const area = document.getElementById('gen-area');
+  const s = steps[currentStep];
+  area.innerHTML = s.tokens.map(t => `<span class="token highlight">${t}</span>`).join('') +
+    (s.next ? `<span class="token query" id="gen-cursor" style="animation: pulse 1s infinite">${s.next === null ? '' : '???'}</span>` : '<span class="token output">完成</span>');
+  document.getElementById('step-desc').textContent = s.desc;
+  for(let i=0;i<5;i++) {
+    const d = document.getElementById('dot'+i);
+    if(d) d.classList.toggle('active', i === currentStep);
+  }
+}
+
+function nextStep() {
+  if(currentStep < steps.length - 1) { currentStep++; renderSteps(); }
+  else { resetSteps(); }
+}
+
+function resetSteps() {
+  currentStep = 0;
+  renderSteps();
+}
+
+renderSteps();
+</script>
